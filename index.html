@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ШИНЭ ЖИЛИЙН НЭГДСЭН ПОРТАЛ 2027</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     ::selection {
       background-color: #fbbf24;
@@ -53,7 +55,7 @@
 
   <!-- Admin Indicator Bar -->
   <div id="admin-banner" class="hidden relative z-20 bg-amber-400 text-slate-950 text-xs font-extrabold py-1.5 px-4 text-center">
-    🛡️ АДМИН ГОРИМ ИДЭВХТЭЙ: Вэбсайтын дурын текст дээр дарж өөрчлөх эсвэл зохисгүй пост/ангийг устгах боломжтой.
+    🛡️ АДМИН ГОРИМ ИДЭВХТЭЙ: Вэбсайтын дурын текст дээр дарж өөрчлөх, пост/ангийг устгах эсвэл ☁️ Supabase тохиргоо хийх боломжтой.
   </div>
 
   <!-- Main Content -->
@@ -91,9 +93,44 @@
     </div>
   </div>
 
-  <!-- Tree Preview Modal (Бусад ангийн гацуурыг томруулж харах) -->
+  <!-- Tree Preview Modal -->
   <div id="tree-preview-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div id="tree-preview-content" class="animate-pop-in bg-slate-900 border border-amber-400/50 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl relative"></div>
+  </div>
+
+  <!-- Supabase Settings Modal (For Admin) -->
+  <div id="supabase-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="supabase-form" class="animate-pop-in bg-slate-900 border border-emerald-500/40 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-white flex items-center gap-2 text-base">
+          <span>☁️</span> Supabase Холболтын Тохиргоо
+        </h3>
+        <button type="button" id="close-sb-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Supabase Project-ийн <strong>Project URL</strong> болон <strong>Publishable / Anon key</strong>-г оруулбал бүх сурагчийн өгөгдөл үүлэн санд хадгалагдана.
+      </p>
+      <div>
+        <label class="text-xs font-bold text-slate-300 block mb-1">Supabase Project URL</label>
+        <input type="url" id="sb-url-input" placeholder="https://xxxxxxxx.supabase.co" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-400" />
+      </div>
+      <div>
+        <label class="text-xs font-bold text-slate-300 block mb-1">Supabase Publishable / Anon Key</label>
+        <textarea id="sb-key-input" rows="3" placeholder="sb_publishable_..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-400"></textarea>
+      </div>
+      <div id="sb-status-msg" class="hidden text-xs font-bold p-2.5 rounded-xl"></div>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">
+          Хадгалах & Холбох
+        </button>
+        <button type="button" id="btn-sb-seed" class="px-3.5 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-bold text-xs transition">
+          Өгөгдөл Илгээх
+        </button>
+        <button type="button" id="btn-sb-clear" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition">
+          Салгах
+        </button>
+      </div>
+    </form>
   </div>
 
   <!-- Admin PIN Modal (CODE: 1205) -->
@@ -106,7 +143,7 @@
         <button type="button" id="close-pin-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">✕</button>
       </div>
       <p class="text-xs text-slate-400">
-        Вэбсайтын бүх текстийг засах эрх нээхийн тулд админ кодоо оруулна уу.
+        Вэбсайтын бүх текстийг засах, Supabase тохируулах эрх нээхийн тулд админ кодоо оруулна уу.
       </p>
       <input
         type="password"
@@ -122,6 +159,16 @@
   </div>
 
   <script>
+    // =========================================================
+    // 0. SUPABASE CONFIGURATION (Бэлэн холбогдсон)
+    // =========================================================
+    const DEFAULT_SUPABASE_URL = 'https://cucpnwkxplunqllfryuh.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_OzlvwV-hvxKNaj87TGGu5Q_zovlfwrZ';
+
+    let sbClient = null;
+    let sbChannel = null;
+    let sbConnected = false;
+
     // =========================================================
     // 1. INLINE SVG ICONS
     // =========================================================
@@ -147,7 +194,7 @@
     };
 
     // =========================================================
-    // 2. MR. SNOWMAN WINTER MELODY ENGINE (WEB AUDIO API)
+    // 2. MR. SNOWMAN WINTER MELODY ENGINE
     // =========================================================
     class SnowmanMusicEngine {
       constructor() {
@@ -282,7 +329,6 @@
       prize3Title: '3-р Байр: Дурсгалын Цом & Гарын Бэлэг'
     };
 
-    // 16 exact visual ornament slots on the Christmas tree
     const TREE_SLOTS = [
       { id: 0, x: 50, y: 8, label: 'Оройн титэм / Од' },
       { id: 1, x: 42, y: 23, label: 'Дээд зүүн' },
@@ -325,17 +371,10 @@
 
     const INITIAL_CLASSES = [
       {
-        id: 'cls_1',
-        baseName: '12А',
-        displayName: '12А (1-р баг)',
-        pinCode: '121212',
-        motto: 'Төгсөх ангийн түүхэн шинэ жил 2027! ✨',
-        emblem: '👑',
-        gamePoints: 180,
-        walletBalance: 120,
-        giftsReceived: ['🎄', '👑', '🍬'],
-        treeStyle: 'green',
-        treeLikes: 14,
+        id: 'cls_1', baseName: '12А', displayName: '12А (1-р баг)', pinCode: '121212',
+        motto: 'Төгсөх ангийн түүхэн шинэ жил 2027! ✨', emblem: '👑',
+        gamePoints: 180, walletBalance: 120, giftsReceived: ['🎄', '👑', '🍬'],
+        treeStyle: 'green', treeLikes: 14,
         treeDecorations: [
           { slot: 0, itemId: 'orn_crown', emoji: '👑', name: 'Алтан Титэм' },
           { slot: 1, itemId: 'orn_red', emoji: '🔴', name: 'Улаан Бөмбөлөг' },
@@ -345,17 +384,10 @@
         ]
       },
       {
-        id: 'cls_2',
-        baseName: '11Б',
-        displayName: '11Б (1-р баг)',
-        pinCode: '111111',
-        motto: 'Эрч хүч, инээд хөөрөөр дүүрэн 11Б! 🔥',
-        emblem: '🦌',
-        gamePoints: 155,
-        walletBalance: 95,
-        giftsReceived: ['🧸', '🎄'],
-        treeStyle: 'snow',
-        treeLikes: 11,
+        id: 'cls_2', baseName: '11Б', displayName: '11Б (1-р баг)', pinCode: '111111',
+        motto: 'Эрч хүч, инээд хөөрөөр дүүрэн 11Б! 🔥', emblem: '🦌',
+        gamePoints: 155, walletBalance: 95, giftsReceived: ['🧸', '🎄'],
+        treeStyle: 'snow', treeLikes: 11,
         treeDecorations: [
           { slot: 0, itemId: 'orn_star', emoji: '🌟', name: 'Сүлд Од' },
           { slot: 2, itemId: 'orn_snow', emoji: '❄️', name: 'Цасан Ширхэг' },
@@ -364,17 +396,10 @@
         ]
       },
       {
-        id: 'cls_3',
-        baseName: '10А',
-        displayName: '10А (1-р баг)',
-        pinCode: '101010',
-        motto: 'Цасан ширхэг шиг гялалзах 10А анги ❄️',
-        emblem: '⛄',
-        gamePoints: 130,
-        walletBalance: 80,
-        giftsReceived: ['🍬', '🧸'],
-        treeStyle: 'gold',
-        treeLikes: 9,
+        id: 'cls_3', baseName: '10А', displayName: '10А (1-р баг)', pinCode: '101010',
+        motto: 'Цасан ширхэг шиг гялалзах 10А анги ❄️', emblem: '⛄',
+        gamePoints: 130, walletBalance: 80, giftsReceived: ['🍬', '🧸'],
+        treeStyle: 'gold', treeLikes: 9,
         treeDecorations: [
           { slot: 0, itemId: 'orn_star', emoji: '🌟', name: 'Сүлд Од' },
           { slot: 3, itemId: 'orn_candy', emoji: '🍭', name: 'Чихрийн Таяг' },
@@ -525,7 +550,6 @@
       const lv = Math.max(1, Math.min(10, level));
       const meta = LEVEL_META[lv - 1];
       const variant = randInt(1, 3);
-
       let q = '', ansVal = 0, wrongs = [], suffix = '', explain = '';
 
       if (lv === 1) {
@@ -805,7 +829,7 @@
     }
 
     function normalizeClasses(rawList) {
-      return rawList.map((cls) => ({
+      return (rawList || []).map((cls) => ({
         ...cls,
         treeStyle: cls.treeStyle || 'green',
         treeDecorations: Array.isArray(cls.treeDecorations) ? cls.treeDecorations : [],
@@ -817,7 +841,7 @@
     // 6. APPLICATION STATE
     // =========================================================
     const state = {
-      activeTab: 'home', // 'home' | 'classes' | 'media' | 'tree' | 'games' | 'rank'
+      activeTab: 'home',
       isPlayingMusic: false,
       isAdmin: false,
       editingTextKey: null,
@@ -834,6 +858,7 @@
       gSticker: '🎄',
       regEmblem: '🎄',
       regError: '',
+      postMediaFile: null,
       postMediaUrl: null,
       postMediaName: '',
       postType: 'image',
@@ -842,14 +867,8 @@
       giftTargetClassId: '',
       trivia: { active: false, questions: [], idx: 0, picked: null, earnedTotal: 0, correctCount: 0, done: false },
       mathGame: {
-        active: false,
-        done: false,
-        level: 1,
-        lives: 3,
-        solvedCount: 0,
-        earnedTotal: 0,
-        picked: null,
-        problem: null
+        active: false, done: false, level: 1, lives: 3,
+        solvedCount: 0, earnedTotal: 0, picked: null, problem: null
       }
     };
 
@@ -858,7 +877,7 @@
       state.giftTargetClassId = state.classes[0].id;
     }
 
-    function saveState() {
+    function saveStateLocal() {
       try {
         localStorage.setItem('ny27_texts', JSON.stringify(state.siteTexts));
         localStorage.setItem('ny27_classes_v2', JSON.stringify(state.classes));
@@ -870,6 +889,314 @@
         else sessionStorage.removeItem('ny27_logged_class');
       } catch (err) {
         console.warn('Storage save warning:', err);
+      }
+    }
+
+    // =========================================================
+    // 7. SUPABASE CLOUD SYNC LAYER
+    // =========================================================
+    function getSupabaseCreds() {
+      const url = localStorage.getItem('ny27_sb_url') || DEFAULT_SUPABASE_URL || '';
+      const key = localStorage.getItem('ny27_sb_key') || DEFAULT_SUPABASE_ANON_KEY || '';
+      return { url: url.trim(), key: key.trim() };
+    }
+
+    function mapClassFromDb(r) {
+      return {
+        id: r.id,
+        baseName: r.base_name,
+        displayName: r.display_name,
+        pinCode: r.pin_code,
+        motto: r.motto || '',
+        emblem: r.emblem || '🎄',
+        gamePoints: Number(r.game_points || 0),
+        walletBalance: Number(r.wallet_balance || 0),
+        giftsReceived: Array.isArray(r.gifts_received) ? r.gifts_received : [],
+        treeStyle: r.tree_style || 'green',
+        treeLikes: Number(r.tree_likes || 0),
+        treeDecorations: Array.isArray(r.tree_decorations) ? r.tree_decorations : []
+      };
+    }
+
+    function mapClassToDb(c) {
+      return {
+        id: c.id,
+        base_name: c.baseName,
+        display_name: c.displayName,
+        pin_code: c.pinCode,
+        motto: c.motto,
+        emblem: c.emblem,
+        game_points: c.gamePoints,
+        wallet_balance: c.walletBalance,
+        gifts_received: c.giftsReceived,
+        tree_style: c.treeStyle || 'green',
+        tree_likes: c.treeLikes || 0,
+        tree_decorations: c.treeDecorations || []
+      };
+    }
+
+    function mapGreetingFromDb(r) {
+      return {
+        id: r.id,
+        className: r.class_name,
+        sender: r.sender,
+        message: r.message,
+        sticker: r.sticker || '🎄',
+        time: r.time_label || 'Саяхан'
+      };
+    }
+
+    function mapPostFromDb(r) {
+      return {
+        id: r.id,
+        classId: r.class_id,
+        className: r.class_name,
+        title: r.title,
+        caption: r.caption || '',
+        mediaType: r.media_type || 'image',
+        mediaUrl: r.media_url || null,
+        theme: r.theme || 'from-indigo-950 via-blue-900 to-slate-900',
+        themeEmojis: r.theme_emojis || '🎄 ✨',
+        reactions: r.reactions || { heart: 0, fire: 0, laugh: 0, tree: 0, clap: 0 }
+      };
+    }
+
+    let syncDebounceTimer = null;
+    async function syncFromSupabase(forceRender = false) {
+      if (!sbClient) return;
+      try {
+        const [resSet, resCls, resGr, resPost] = await Promise.all([
+          sbClient.from('portal_settings').select('*').eq('id', 'main').maybeSingle(),
+          sbClient.from('portal_classes').select('*').order('created_at', { ascending: true }),
+          sbClient.from('portal_greetings').select('*').order('created_at', { ascending: false }),
+          sbClient.from('portal_posts').select('*').order('created_at', { ascending: false })
+        ]);
+
+        if (resSet.error || resCls.error || resGr.error || resPost.error) {
+          console.warn('Supabase sync error:', resSet.error || resCls.error || resGr.error || resPost.error);
+          return;
+        }
+
+        if (resSet.data && resSet.data.texts) {
+          state.siteTexts = { ...DEFAULT_SITE_TEXTS, ...resSet.data.texts };
+        }
+        if (Array.isArray(resCls.data)) {
+          state.classes = normalizeClasses(resCls.data.map(mapClassFromDb));
+          if (!state.classes.some((c) => c.id === state.loginTargetId)) {
+            state.loginTargetId = state.classes[0]?.id || '';
+          }
+          if (!state.classes.some((c) => c.id === state.giftTargetClassId)) {
+            state.giftTargetClassId = state.classes[0]?.id || '';
+          }
+        }
+        if (Array.isArray(resGr.data)) {
+          state.greetings = resGr.data.map(mapGreetingFromDb);
+        }
+        if (Array.isArray(resPost.data)) {
+          state.posts = resPost.data.map(mapPostFromDb);
+        }
+
+        saveStateLocal();
+
+        const activeTag = document.activeElement?.tagName;
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        if (forceRender || (!catchGame.playing && !state.editingTextKey && !isTyping)) {
+          render();
+        }
+      } catch (err) {
+        console.warn('Supabase sync exception:', err);
+      }
+    }
+
+    async function seedCloudIfEmpty() {
+      if (!sbClient) return;
+      await sbClient.from('portal_settings').upsert({ id: 'main', texts: state.siteTexts });
+      for (const c of state.classes) {
+        await sbClient.from('portal_classes').upsert(mapClassToDb(c));
+      }
+      for (const g of state.greetings) {
+        await sbClient.from('portal_greetings').upsert({
+          id: g.id, class_name: g.className, sender: g.sender,
+          message: g.message, sticker: g.sticker, time_label: g.time
+        });
+      }
+      for (const p of state.posts) {
+        await sbClient.from('portal_posts').upsert({
+          id: p.id, class_id: p.classId, class_name: p.className,
+          title: p.title, caption: p.caption, media_type: p.mediaType,
+          media_url: p.mediaUrl, theme: p.theme, theme_emojis: p.themeEmojis,
+          reactions: p.reactions
+        });
+      }
+    }
+
+    async function initSupabase(showFeedback = false) {
+      const { url, key } = getSupabaseCreds();
+      if (sbChannel && sbClient) {
+        try { await sbClient.removeChannel(sbChannel); } catch {}
+        sbChannel = null;
+      }
+      sbClient = null;
+      sbConnected = false;
+
+      if (!url || !key || !window.supabase) {
+        render();
+        return false;
+      }
+
+      try {
+        sbClient = window.supabase.createClient(url, key);
+        const { data: testCls, error } = await sbClient.from('portal_classes').select('id').limit(1);
+        if (error) {
+          console.error('Supabase connection error:', error);
+          sbClient = null;
+          sbConnected = false;
+          if (showFeedback) notify(`⚠️ Supabase алдаа: ${error.message}`);
+          render();
+          return false;
+        }
+
+        sbConnected = true;
+
+        if (Array.isArray(testCls) && testCls.length === 0) {
+          await seedCloudIfEmpty();
+        }
+
+        await syncFromSupabase(true);
+
+        const scheduleSync = () => {
+          clearTimeout(syncDebounceTimer);
+          syncDebounceTimer = setTimeout(() => syncFromSupabase(false), 250);
+        };
+
+        sbChannel = sbClient
+          .channel('ny27-portal-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_classes' }, scheduleSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_greetings' }, scheduleSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_posts' }, scheduleSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_settings' }, scheduleSync)
+          .subscribe();
+
+        if (showFeedback) notify('☁️ Supabase-д амжилттай холбогдлоо! (Realtime идэвхтэй)');
+        render();
+        return true;
+      } catch (err) {
+        sbClient = null;
+        sbConnected = false;
+        if (showFeedback) notify('⚠️ Supabase холболт амжилтгүй боллоо.');
+        render();
+        return false;
+      }
+    }
+
+    async function dbSaveTexts() {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_settings').upsert({
+          id: 'main',
+          texts: state.siteTexts,
+          updated_at: new Date().toISOString()
+        });
+      }
+    }
+
+    async function dbUpsertClass(cls) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_classes').upsert(mapClassToDb(cls));
+      }
+    }
+
+    async function dbDeleteClass(classId) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_classes').delete().eq('id', classId);
+      }
+    }
+
+    async function dbInsertGreeting(gr) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_greetings').insert({
+          id: gr.id, class_name: gr.className, sender: gr.sender,
+          message: gr.message, sticker: gr.sticker, time_label: gr.time
+        });
+      }
+    }
+
+    async function dbDeleteGreeting(id) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_greetings').delete().eq('id', id);
+      }
+    }
+
+    async function dbUploadMedia(file) {
+      if (!sbClient || !sbConnected || !file) return null;
+      try {
+        const ext = (file.name.split('.').pop() || 'bin').replace(/[^a-zA-Z0-9]/g, '');
+        const filePath = `uploads/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await sbClient.storage.from('portal-media').upload(filePath, file, {
+          cacheControl: '3600',
+          upsert: false
+        });
+        if (error) {
+          console.warn('Storage upload fallback:', error.message);
+          return null;
+        }
+        const { data } = sbClient.storage.from('portal-media').getPublicUrl(filePath);
+        return data?.publicUrl || null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function dbInsertPost(post) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_posts').insert({
+          id: post.id, class_id: post.classId, class_name: post.className,
+          title: post.title, caption: post.caption, media_type: post.mediaType,
+          media_url: post.mediaUrl, theme: post.theme, theme_emojis: post.themeEmojis,
+          reactions: post.reactions
+        });
+      }
+    }
+
+    async function dbDeletePost(id) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        await sbClient.from('portal_posts').delete().eq('id', id);
+      }
+    }
+
+    async function dbIncrementReaction(postId, key) {
+      saveStateLocal();
+      if (sbClient && sbConnected) {
+        const { data } = await sbClient.from('portal_posts').select('reactions').eq('id', postId).maybeSingle();
+        if (data && data.reactions) {
+          const updated = { ...data.reactions, [key]: (data.reactions[key] || 0) + 1 };
+          await sbClient.from('portal_posts').update({ reactions: updated }).eq('id', postId);
+        }
+      }
+    }
+
+    async function dbAddPointsToClass(classId, pts) {
+      if (sbClient && sbConnected) {
+        const { data } = await sbClient
+          .from('portal_classes')
+          .select('game_points, wallet_balance')
+          .eq('id', classId)
+          .maybeSingle();
+        if (data) {
+          await sbClient
+            .from('portal_classes')
+            .update({
+              game_points: Number(data.game_points || 0) + pts,
+              wallet_balance: Number(data.wallet_balance || 0) + pts
+            })
+            .eq('id', classId);
+        }
       }
     }
 
@@ -902,14 +1229,13 @@
     }
 
     // =========================================================
-    // 7. TREE SVG VISUAL COMPONENT
+    // 8. TREE SVG VISUAL COMPONENT
     // =========================================================
     function renderTreeVisual(cls, interactive = false, compact = false) {
       const styleObj = TREE_STYLES.find((s) => s.id === cls.treeStyle) || TREE_STYLES[0];
       const decs = cls.treeDecorations || [];
       const tier = getTreeTierInfo(decs.length);
 
-      // Ensure selectedTreeSlot stays valid if current slot became occupied
       if (interactive) {
         const occupied = new Set(decs.map((d) => d.slot));
         if (state.selectedTreeSlot === null || occupied.has(state.selectedTreeSlot)) {
@@ -933,7 +1259,6 @@
 
       return `
         <div class="relative w-full ${compact ? 'max-w-[240px]' : 'max-w-[320px]'} mx-auto aspect-[260/320] rounded-2xl bg-gradient-to-b ${styleObj.bg} border border-slate-800/80 overflow-hidden select-none">
-          <!-- Twinkling background stars -->
           <div class="absolute inset-0 pointer-events-none">
             <span class="absolute top-3 left-4 text-[10px] text-amber-300/70 animate-twinkle">✦</span>
             <span class="absolute top-6 right-6 text-xs text-sky-300/60 animate-twinkle" style="animation-delay:0.5s">✦</span>
@@ -941,30 +1266,21 @@
             <span class="absolute top-20 right-4 text-[10px] text-amber-200/60 animate-twinkle" style="animation-delay:0.3s">✦</span>
           </div>
 
-          <!-- Layered Christmas Tree SVG -->
           <svg viewBox="0 0 260 320" class="w-full h-full block">
-            <!-- Ground snow -->
             <ellipse cx="130" cy="296" rx="96" ry="14" fill="rgba(226,232,240,0.12)" />
-            <!-- Trunk -->
             <rect x="115" y="246" width="30" height="44" rx="5" fill="#78350f" stroke="#451a03" stroke-width="2" />
-            <!-- Bottom Tier -->
             <polygon points="130,128 24,254 236,254" fill="${styleObj.bot}" stroke="rgba(255,255,255,0.15)" stroke-width="2" stroke-linejoin="round" />
-            <!-- Middle Tier -->
             <polygon points="130,78 44,186 216,186" fill="${styleObj.mid}" stroke="rgba(255,255,255,0.18)" stroke-width="2" stroke-linejoin="round" />
-            <!-- Top Tier -->
             <polygon points="130,30 68,118 192,118" fill="${styleObj.top}" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-linejoin="round" />
-            <!-- Garland Curves -->
             <path d="M 96 96 Q 130 112 164 96" fill="none" stroke="rgba(251,191,36,0.45)" stroke-width="2.5" stroke-dasharray="4 4" />
             <path d="M 68 158 Q 130 180 192 158" fill="none" stroke="rgba(251,191,36,0.45)" stroke-width="2.5" stroke-dasharray="4 4" />
             <path d="M 46 226 Q 130 250 214 226" fill="none" stroke="rgba(251,191,36,0.45)" stroke-width="2.5" stroke-dasharray="4 4" />
           </svg>
 
-          <!-- Twinkling Fairy Lights Overlay -->
           ${fairyLights.map((fl) => `
             <span class="absolute w-2 h-2 rounded-full pointer-events-none animate-twinkle" style="left:${fl.x}%; top:${fl.y}%; background:${fl.c}; box-shadow:0 0 8px ${fl.c}; animation-delay:${fl.d}; transform:translate(-50%,-50%);"></span>
           `).join('')}
 
-          <!-- Ornament Slots Overlay -->
           ${TREE_SLOTS.map((slot) => {
             const placed = decs.find((d) => d.slot === slot.id);
             const isSelected = interactive && state.selectedTreeSlot === slot.id;
@@ -1005,7 +1321,7 @@
     }
 
     // =========================================================
-    // 8. NOTICE & TREE PREVIEW MODALS
+    // 9. MODALS
     // =========================================================
     function renderNoticeModal() {
       const modal = document.getElementById('notice-modal');
@@ -1100,7 +1416,7 @@
       }
     };
 
-    function likeClassTree(classId) {
+    async function likeClassTree(classId) {
       if (state.userTreeLikes[classId]) {
         notify('⚠️ Та энэ ангийн гацуурт аль хэдийн үнэлгээ өгсөн байна!');
         return;
@@ -1109,14 +1425,71 @@
       state.classes = state.classes.map((c) =>
         c.id === classId ? { ...c, treeLikes: (c.treeLikes || 0) + 1 } : c
       );
-      saveState();
+      saveStateLocal();
       musicEngine.playSfx('pop');
       notify('👏 Ангийн гацуурт алга ташлаа!');
       render();
+
+      if (sbClient && sbConnected) {
+        const { data } = await sbClient.from('portal_classes').select('tree_likes').eq('id', classId).maybeSingle();
+        if (data) {
+          await sbClient.from('portal_classes').update({ tree_likes: Number(data.tree_likes || 0) + 1 }).eq('id', classId);
+        }
+      }
     }
 
+    function openSupabaseModal() {
+      const { url, key } = getSupabaseCreds();
+      document.getElementById('sb-url-input').value = url;
+      document.getElementById('sb-key-input').value = key;
+      const st = document.getElementById('sb-status-msg');
+      if (sbConnected) {
+        st.textContent = '✅ Одоо Supabase үүлэн санд амжилттай холбогдсон байна.';
+        st.className = 'text-xs font-bold p-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else {
+        st.textContent = 'ℹ️ Одоогоор офлайн (Local) горимд ажиллаж байна.';
+        st.className = 'text-xs font-bold p-2.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700';
+      }
+      document.getElementById('supabase-modal').classList.remove('hidden');
+    }
+
+    document.getElementById('close-sb-modal').onclick = () => {
+      document.getElementById('supabase-modal').classList.add('hidden');
+    };
+    document.getElementById('supabase-modal').onclick = (e) => {
+      if (e.target === document.getElementById('supabase-modal')) {
+        document.getElementById('supabase-modal').classList.add('hidden');
+      }
+    };
+    document.getElementById('supabase-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const url = document.getElementById('sb-url-input').value.trim();
+      const key = document.getElementById('sb-key-input').value.trim();
+      if (!url || !key) return;
+      localStorage.setItem('ny27_sb_url', url);
+      localStorage.setItem('ny27_sb_key', key);
+      const ok = await initSupabase(true);
+      if (ok) document.getElementById('supabase-modal').classList.add('hidden');
+    };
+    document.getElementById('btn-sb-seed').onclick = async () => {
+      if (!sbClient || !sbConnected) {
+        notify('⚠️ Эхлээд URL ба Key-гээ оруулж холбогдоно уу.');
+        return;
+      }
+      await seedCloudIfEmpty();
+      await syncFromSupabase(true);
+      notify('☁️ Бүх өгөгдөл Supabase руу илгээгдлээ!');
+    };
+    document.getElementById('btn-sb-clear').onclick = async () => {
+      localStorage.removeItem('ny27_sb_url');
+      localStorage.removeItem('ny27_sb_key');
+      await initSupabase(false);
+      document.getElementById('supabase-modal').classList.add('hidden');
+      notify('Анхны тохиргоо руу шилжлээ');
+    };
+
     // =========================================================
-    // 9. EDITABLE TEXT RENDER HELPER
+    // 10. EDITABLE TEXT & COUNTDOWN
     // =========================================================
     function renderEditableText(key, tag = 'span', className = '', multiline = false) {
       const val = state.siteTexts[key] || '';
@@ -1147,9 +1520,6 @@
       `;
     }
 
-    // =========================================================
-    // 10. COUNTDOWN TIMER
-    // =========================================================
     function getCountdown() {
       const target = new Date('2027-01-01T00:00:00').getTime();
       const diff = Math.max(0, target - Date.now());
@@ -1196,14 +1566,15 @@
       if (catchGame.animId) { cancelAnimationFrame(catchGame.animId); catchGame.animId = null; }
     }
 
-    function earnGamePoints(classId, pts) {
+    async function earnGamePoints(classId, pts) {
       state.classes = state.classes.map((c) =>
         c.id === classId
           ? { ...c, gamePoints: c.gamePoints + pts, walletBalance: (c.walletBalance || 0) + pts }
           : c
       );
-      saveState();
+      saveStateLocal();
       notify(`🎮 +${pts} оноо танай ангийн данс болон ранк оноонд орлоо!`);
+      await dbAddPointsToClass(classId, pts);
     }
 
     function startCatchGame() {
@@ -1337,10 +1708,19 @@
 
       headerTop.innerHTML = `
         <div class="space-y-0.5 max-w-xl">
-          <h1 class="text-base sm:text-lg font-black text-amber-300 tracking-tight flex items-center gap-2">
-            <span>🎄</span>
-            ${renderEditableText('siteTitle', 'span')}
-          </h1>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-black text-amber-300 tracking-tight flex items-center gap-2">
+              <span>🎄</span>
+              ${renderEditableText('siteTitle', 'span')}
+            </h1>
+            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+              sbConnected
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-slate-800 border-slate-700 text-slate-400'
+            }">
+              ${sbConnected ? '🟢 Live (Supabase)' : '⚪ Офлайн'}
+            </span>
+          </div>
           <p class="text-[11px] sm:text-xs text-slate-400">
             ${renderEditableText('siteSubtitle', 'span')}
           </p>
@@ -1378,6 +1758,10 @@
           </button>
 
           ${state.isAdmin ? `
+            <button id="btn-sb-settings" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5">
+              <span>☁️</span>
+              <span>Supabase</span>
+            </button>
             <button id="btn-admin-exit" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 text-xs font-extrabold flex items-center gap-1.5">
               ${ICONS.logout}
               <span>Админаас гарах</span>
@@ -1695,11 +2079,8 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <!-- Left: Interactive Class Tree -->
               <div class="lg:col-span-5 space-y-4">
                 ${renderTreeVisual(loggedInClass, true, false)}
-
-                <!-- Tree Color Style Picker -->
                 <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2">
                   <div class="text-xs font-bold text-slate-300 text-center">Гацуурын өнгө загвар (Үнэгүй солих):</div>
                   <div class="grid grid-cols-3 gap-2">
@@ -1716,7 +2097,6 @@
                 </div>
               </div>
 
-              <!-- Right: Ornament Shop -->
               <div class="lg:col-span-7 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3">
                   <span class="text-xs text-slate-300">
@@ -1791,7 +2171,6 @@
 
           ${decoratorSection}
 
-          <!-- Public Gallery: All Classes' Trees -->
           <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1898,7 +2277,7 @@
                 <input id="post-file" type="file" accept="image/*,video/*" class="w-full text-xs text-slate-300 file:mr-2 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-slate-800 file:text-amber-300 file:font-bold cursor-pointer" />
               </div>
               <div class="md:col-span-2">
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition">
+                <button id="btn-submit-post" type="submit" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition">
                   Нийтлэх
                 </button>
               </div>
@@ -2465,11 +2844,16 @@
         };
       }
 
+      const btnSbSettings = document.getElementById('btn-sb-settings');
+      if (btnSbSettings) {
+        btnSbSettings.onclick = openSupabaseModal;
+      }
+
       const btnLogoutClass = document.getElementById('btn-logout-class');
       if (btnLogoutClass) {
         btnLogoutClass.onclick = () => {
           state.loggedInClassId = '';
-          saveState();
+          saveStateLocal();
           notify('Ангийн бүртгэлээс гарлаа');
           render();
         };
@@ -2520,12 +2904,12 @@
           const inp = document.getElementById(`edit-draft-${key}`);
           if (inp) {
             inp.focus();
-            inp.onkeydown = (ev) => {
+            inp.onkeydown = async (ev) => {
               if (ev.key === 'Enter' && inp.tagName !== 'TEXTAREA') {
                 ev.preventDefault();
                 if (inp.value.trim()) {
                   state.siteTexts[key] = inp.value.trim();
-                  saveState();
+                  await dbSaveTexts();
                   notify('✅ Текст амжилттай шинэчлэгдлээ');
                 }
                 state.editingTextKey = null;
@@ -2539,12 +2923,12 @@
         };
       });
       document.querySelectorAll('[data-save-text]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const key = btn.dataset.saveText;
           const inp = document.getElementById(`edit-draft-${key}`);
           if (inp && inp.value.trim()) {
             state.siteTexts[key] = inp.value.trim();
-            saveState();
+            await dbSaveTexts();
             notify('✅ Текст амжилттай шинэчлэгдлээ');
           }
           state.editingTextKey = null;
@@ -2564,31 +2948,33 @@
       });
       const greetingForm = document.getElementById('greeting-form');
       if (greetingForm) {
-        greetingForm.onsubmit = (e) => {
+        greetingForm.onsubmit = async (e) => {
           e.preventDefault();
           const msg = document.getElementById('g-msg').value.trim();
           if (!msg) return;
           const cls = normalizeClassName(document.getElementById('g-class').value) || 'Анги';
           const sender = document.getElementById('g-sender').value.trim() || 'Сурагч';
-          state.greetings.unshift({
+          const newGr = {
             id: `gr_${Date.now()}`,
             className: cls,
             sender,
             message: msg,
             sticker: state.gSticker,
             time: 'Дөнгөж сая'
-          });
-          saveState();
+          };
+          state.greetings.unshift(newGr);
           musicEngine.playSfx('gold');
           notify('🎉 Шинэ жилийн мэндчилгээ нэмэгдлээ!');
           render();
+          await dbInsertGreeting(newGr);
         };
       }
       document.querySelectorAll('[data-del-greeting]').forEach((btn) => {
-        btn.onclick = () => {
-          state.greetings = state.greetings.filter((g) => g.id !== btn.dataset.delGreeting);
-          saveState();
+        btn.onclick = async () => {
+          const gid = btn.dataset.delGreeting;
+          state.greetings = state.greetings.filter((g) => g.id !== gid);
           render();
+          await dbDeleteGreeting(gid);
         };
       });
 
@@ -2620,7 +3006,7 @@
       }
       const regForm = document.getElementById('register-class-form');
       if (regForm) {
-        regForm.onsubmit = (e) => {
+        regForm.onsubmit = async (e) => {
           e.preventDefault();
           state.regError = '';
           const normalized = normalizeClassName(document.getElementById('reg-name').value);
@@ -2661,21 +3047,21 @@
           state.loginTargetId = newCls.id;
           state.giftTargetClassId = newCls.id;
           state.selectedTreeSlot = 0;
-          saveState();
           musicEngine.playSfx('gold');
           notify(`✅ ${newCls.displayName} (ПИН: ${newCls.pinCode}) бүртгэгдэж шууд нэвтэрлээ!`);
           render();
+          await dbUpsertClass(newCls);
         };
       }
       document.querySelectorAll('[data-del-class]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const cid = btn.dataset.delClass;
           state.classes = state.classes.filter((c) => c.id !== cid);
           if (state.loggedInClassId === cid) state.loggedInClassId = '';
           if (state.loginTargetId === cid) state.loginTargetId = state.classes[0]?.id || '';
           if (state.giftTargetClassId === cid) state.giftTargetClassId = state.classes[0]?.id || '';
-          saveState();
           render();
+          await dbDeleteClass(cid);
         };
       });
       document.querySelectorAll('[data-quick-login]').forEach((btn) => {
@@ -2695,20 +3081,23 @@
         };
       });
       document.querySelectorAll('[data-tree-style]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const cls = getLoggedInClass();
           if (!cls) return;
           const styleId = btn.dataset.treeStyle;
           state.classes = state.classes.map((c) =>
             c.id === cls.id ? { ...c, treeStyle: styleId } : c
           );
-          saveState();
+          saveStateLocal();
           musicEngine.playSfx('pop');
           render();
+          if (sbClient && sbConnected) {
+            await sbClient.from('portal_classes').update({ tree_style: styleId }).eq('id', cls.id);
+          }
         };
       });
       document.querySelectorAll('[data-buy-ornament]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const cls = getLoggedInClass();
           if (!cls) return;
           const orn = TREE_ORNAMENTS.find((o) => o.id === btn.dataset.buyOrnament);
@@ -2732,10 +3121,8 @@
           }
           if (targetSlot === null) return;
 
-          const updatedDecs = [
-            ...decs,
-            { slot: targetSlot, itemId: orn.id, emoji: orn.emoji, name: orn.name }
-          ];
+          const newItem = { slot: targetSlot, itemId: orn.id, emoji: orn.emoji, name: orn.name };
+          const updatedDecs = [...decs, newItem];
 
           state.classes = state.classes.map((c) =>
             c.id === cls.id
@@ -2750,10 +3137,29 @@
 
           const updatedCls = state.classes.find((c) => c.id === cls.id);
           state.selectedTreeSlot = getFirstEmptySlot(updatedCls);
-          saveState();
+          saveStateLocal();
           musicEngine.playSfx('gold');
           notify(`🎄 "${orn.name}" гацуур дээр нэмэгдлээ! (+${orn.rankBonus} Ранк оноо)`);
           render();
+
+          if (sbClient && sbConnected) {
+            const { data } = await sbClient
+              .from('portal_classes')
+              .select('wallet_balance, game_points, tree_decorations')
+              .eq('id', cls.id)
+              .maybeSingle();
+            if (data) {
+              const cloudDecs = Array.isArray(data.tree_decorations) ? data.tree_decorations : [];
+              const mergedDecs = cloudDecs.some((d) => d.slot === targetSlot)
+                ? cloudDecs
+                : [...cloudDecs, newItem];
+              await sbClient.from('portal_classes').update({
+                wallet_balance: Math.max(0, Number(data.wallet_balance || 0) - orn.cost),
+                game_points: Number(data.game_points || 0) + orn.rankBonus,
+                tree_decorations: mergedDecs
+              }).eq('id', cls.id);
+            }
+          }
         };
       });
       document.querySelectorAll('[data-preview-tree]').forEach((el) => {
@@ -2773,6 +3179,7 @@
         postFile.onchange = (e) => {
           const file = e.target.files?.[0];
           if (!file) return;
+          state.postMediaFile = file;
           state.postMediaName = file.name;
           if (file.type.startsWith('video/')) {
             state.postType = 'video';
@@ -2782,7 +3189,6 @@
             state.postType = 'image';
             if (file.size > 2 * 1024 * 1024) {
               state.postMediaUrl = URL.createObjectURL(file);
-              notify('ℹ️ Том хэмжээтэй зураг түр хадгалагдлаа.');
               render();
             } else {
               const reader = new FileReader();
@@ -2799,51 +3205,64 @@
       if (btnLogoutPost) {
         btnLogoutPost.onclick = () => {
           state.loggedInClassId = '';
-          saveState();
+          saveStateLocal();
           render();
         };
       }
       const createPostForm = document.getElementById('create-post-form');
       if (createPostForm) {
-        createPostForm.onsubmit = (e) => {
+        createPostForm.onsubmit = async (e) => {
           e.preventDefault();
           const cls = getLoggedInClass();
           const title = document.getElementById('post-title').value.trim();
           if (!cls || !title) return;
+
+          const submitBtn = document.getElementById('btn-submit-post');
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Түр хүлээнэ үү...'; }
+
+          let finalMediaUrl = state.postMediaUrl;
+          if (sbClient && sbConnected && state.postMediaFile) {
+            const uploadedUrl = await dbUploadMedia(state.postMediaFile);
+            if (uploadedUrl) finalMediaUrl = uploadedUrl;
+          }
+
           const themes = [
             'from-indigo-950 via-blue-900 to-slate-900',
             'from-rose-950 via-red-900 to-slate-900',
             'from-emerald-950 via-teal-900 to-slate-900'
           ];
-          state.posts.unshift({
+          const newPost = {
             id: `post_${Date.now()}`,
             classId: cls.id,
             className: cls.displayName,
             title,
             caption: `${cls.displayName}-ийн шинэ жилийн дурсамж!`,
             mediaType: state.postType,
-            mediaUrl: state.postMediaUrl,
+            mediaUrl: finalMediaUrl,
             theme: themes[state.posts.length % themes.length],
             themeEmojis: `${cls.emblem} ✨ 🎄 🎁`,
             reactions: { heart: 0, fire: 0, laugh: 0, tree: 0, clap: 0 }
-          });
+          };
+          state.posts.unshift(newPost);
+          state.postMediaFile = null;
           state.postMediaUrl = null;
           state.postMediaName = '';
-          saveState();
           musicEngine.playSfx('gold');
           notify(`📸 ${cls.displayName}-ийн бүтээл нийтлэгдлээ!`);
           render();
+          await dbInsertPost(newPost);
         };
       }
       document.querySelectorAll('[data-del-post]').forEach((btn) => {
-        btn.onclick = () => {
-          state.posts = state.posts.filter((p) => p.id !== btn.dataset.delPost);
-          saveState();
+        btn.onclick = async () => {
+          const pid = btn.dataset.delPost;
+          state.posts = state.posts.filter((p) => p.id !== pid);
           render();
+          await dbDeletePost(pid);
         };
       });
       document.querySelectorAll('[data-react-post]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const postId = btn.dataset.reactPost;
           const key = btn.dataset.reactKey;
           if (state.userReactions[postId]) {
@@ -2856,8 +3275,8 @@
             if (p.id !== postId) return p;
             return { ...p, reactions: { ...p.reactions, [key]: (p.reactions[key] || 0) + 1 } };
           });
-          saveState();
           render();
+          await dbIncrementReaction(postId, key);
         };
       });
 
@@ -2886,7 +3305,7 @@
           state.loginError = '';
           state.loggedInClassId = cls.id;
           state.selectedTreeSlot = getFirstEmptySlot(cls);
-          saveState();
+          saveStateLocal();
           musicEngine.playSfx('gold');
           notify(`🔓 ${cls.displayName} анги амжилттай нэвтэрлээ!`);
           render();
@@ -2899,7 +3318,7 @@
         btnSwitch.onclick = () => {
           stopCatchGameEngine();
           state.loggedInClassId = '';
-          saveState();
+          saveStateLocal();
           notify('Ангийн бүртгэлээс гарлаа');
           render();
         };
@@ -2942,18 +3361,19 @@
       });
       const btnNextTrivia = document.getElementById('btn-next-trivia');
       if (btnNextTrivia) {
-        btnNextTrivia.onclick = () => {
+        btnNextTrivia.onclick = async () => {
           if (state.trivia.idx + 1 >= state.trivia.questions.length) {
             const cls = getLoggedInClass();
             const earned = state.trivia.earnedTotal;
             state.trivia.active = false;
             state.trivia.done = true;
-            if (cls && earned > 0) earnGamePoints(cls.id, earned);
+            render();
+            if (cls && earned > 0) await earnGamePoints(cls.id, earned);
           } else {
             state.trivia.idx += 1;
             state.trivia.picked = null;
+            render();
           }
-          render();
         };
       }
 
@@ -2992,14 +3412,14 @@
           render();
         };
       });
-      const finishMathGame = () => {
+      const finishMathGame = async () => {
         const m = state.mathGame;
         const cls = getLoggedInClass();
         const earned = m.earnedTotal;
         m.active = false;
         m.done = true;
-        if (cls && earned > 0) earnGamePoints(cls.id, earned);
         render();
+        if (cls && earned > 0) await earnGamePoints(cls.id, earned);
       };
       const btnNextMath = document.getElementById('btn-next-math');
       if (btnNextMath) {
@@ -3029,7 +3449,7 @@
         giftSelect.onchange = () => { state.giftTargetClassId = giftSelect.value; };
       }
       document.querySelectorAll('[data-send-gift]').forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const loggedInClass = getLoggedInClass();
           if (!loggedInClass) return;
           const gift = GIFT_ITEMS.find((g) => g.id === btn.dataset.sendGift);
@@ -3041,19 +3461,49 @@
           }
           const targetCls = state.classes.find((c) => c.id === state.giftTargetClassId);
           if (!targetCls) return;
+
           state.classes = state.classes.map((c) => {
             let updated = { ...c };
-            if (c.id === loggedInClass.id) updated.walletBalance = (updated.walletBalance || 0) - gift.cost;
+            if (c.id === loggedInClass.id) updated.walletBalance = Math.max(0, (updated.walletBalance || 0) - gift.cost);
             if (c.id === targetCls.id) {
               updated.gamePoints = updated.gamePoints + gift.rankBonus;
               updated.giftsReceived = [...updated.giftsReceived, gift.emoji];
             }
             return updated;
           });
-          saveState();
+          saveStateLocal();
           musicEngine.playSfx('gold');
           notify(`🎁 ${loggedInClass.displayName} ангиас ${targetCls.displayName} ангид "${gift.name}" бэлэглэлээ! (+${gift.rankBonus} ранк оноо)`);
           render();
+
+          if (sbClient && sbConnected) {
+            if (loggedInClass.id === targetCls.id) {
+              const { data } = await sbClient.from('portal_classes').select('wallet_balance, game_points, gifts_received').eq('id', loggedInClass.id).maybeSingle();
+              if (data) {
+                const gifts = Array.isArray(data.gifts_received) ? [...data.gifts_received, gift.emoji] : [gift.emoji];
+                await sbClient.from('portal_classes').update({
+                  wallet_balance: Math.max(0, Number(data.wallet_balance || 0) - gift.cost),
+                  game_points: Number(data.game_points || 0) + gift.rankBonus,
+                  gifts_received: gifts
+                }).eq('id', loggedInClass.id);
+              }
+            } else {
+              const { data: sData } = await sbClient.from('portal_classes').select('wallet_balance').eq('id', loggedInClass.id).maybeSingle();
+              if (sData) {
+                await sbClient.from('portal_classes').update({
+                  wallet_balance: Math.max(0, Number(sData.wallet_balance || 0) - gift.cost)
+                }).eq('id', loggedInClass.id);
+              }
+              const { data: tData } = await sbClient.from('portal_classes').select('game_points, gifts_received').eq('id', targetCls.id).maybeSingle();
+              if (tData) {
+                const gifts = Array.isArray(tData.gifts_received) ? [...tData.gifts_received, gift.emoji] : [gift.emoji];
+                await sbClient.from('portal_classes').update({
+                  game_points: Number(tData.game_points || 0) + gift.rankBonus,
+                  gifts_received: gifts
+                }).eq('id', targetCls.id);
+              }
+            }
+          }
         };
       });
     }
@@ -3076,7 +3526,7 @@
         state.isAdmin = true;
         document.getElementById('pin-modal').classList.add('hidden');
         musicEngine.playSfx('gold');
-        notify('🛡️ Админ горим идэвхэжлээ! Дурын текст дээр дарж засна уу.');
+        notify('🛡️ Админ горим идэвхэжлээ! Дурын текст дээр дарж засах болон Supabase тохиргоо хийнэ үү.');
         render();
       } else {
         const errEl = document.getElementById('pin-error');
@@ -3124,8 +3574,9 @@
       loop();
     })();
 
-    // Initial Render
+    // Initial Render & Auto-Connect Supabase
     render();
+    initSupabase(false);
   </script>
 </body>
 </html>
